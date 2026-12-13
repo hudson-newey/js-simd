@@ -1,4 +1,4 @@
-import initWasm, {
+import {
   u8_add,  u8_sub,  u8_mul,  u8_div,  u8_mod,
   u16_add, u16_sub, u16_mul, u16_div, u16_mod,
   u32_add, u32_sub, u32_mul, u32_div, u32_mod,
@@ -8,8 +8,6 @@ import initWasm, {
   f32_add, f32_sub, f32_mul, f32_div, f32_mod,
   f64_add, f64_sub, f64_mul, f64_div, f64_mod,
 } from "./build/js_simd";
-
-await initWasm();
 
 // ── Types ────────────────────────────────────────────────────────────────────
 

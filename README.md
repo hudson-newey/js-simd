@@ -11,15 +11,13 @@ $ npm install @hudson-newey/js-simd
 
 ```ts
 // main.ts
-import initWasm, {
+import {
   i32_add,
   i32_sub,
   i32_mul,
   i32_div,
   i32_mod,
 } from "./build/wasm";
-
-await initWasm();
 
 // Adding a value to each element in an Uint32Array using a single instruction
 const resultAdd = i32_add(

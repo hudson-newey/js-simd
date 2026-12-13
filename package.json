@@ -22,7 +22,7 @@
   "scripts": {
     "dev": "vite",
     "docs": "typedoc",
-    "build:wasm": "wasm-pack build ./wasm/ --target web -d ../build/ && rm -f ./build/.gitignore",
+    "build:wasm": "wasm-pack build ./wasm/ --target web -d ../build/ && rm -f ./build/.gitignore && node scripts/patch-autoinit.mjs",
     "build": "npm run build:wasm && typedoc && vite build",
     "preview": "vite preview",
     "lint": "oxlint"
