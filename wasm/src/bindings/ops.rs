@@ -26,10 +26,51 @@ macro_rules! impl_simd_ops {
                 output
             }
 
+            fn [<apply_simd_ $prefix _binary>](
+                a: Vec<$prefix>,
+                b: Vec<$prefix>,
+                simd_op: impl Fn($simd_type, $simd_type) -> $simd_type,
+                scalar_op: impl Fn($prefix, $prefix) -> $prefix,
+            ) -> Vec<$prefix> {
+                let mut output = a;
+                let chunks = output.len() / $lanes;
+
+                for i in 0..chunks {
+                    let offset = i * $lanes;
+                    let x = <$simd_type>::from_slice(&output[offset..offset + $lanes]);
+                    let y = <$simd_type>::from_slice(&b[offset..offset + $lanes]);
+                    let result = simd_op(x, y);
+                    output[offset..offset + $lanes].copy_from_slice(result.as_array());
+                }
+
+                for i in chunks * $lanes..output.len() {
+                    output[i] = scalar_op(output[i], b[i]);
+                }
+
+                output
+            }
+
+            fn [<require_same_len_ $prefix>](a: &[$prefix], b: &[$prefix]) -> Result<(), JsError> {
+                if a.len() != b.len() {
+                    return Err(JsError::new(&format!(
+                        concat!(stringify!($prefix), " element-wise ops require arrays of equal length ({} != {})"),
+                        a.len(),
+                        b.len(),
+                    )));
+                }
+                Ok(())
+            }
+
             #[wasm_bindgen]
             pub fn [<$prefix _add>](input: Vec<$prefix>, value: $prefix) -> Vec<$prefix> {
                 let simd_value = <$simd_type>::splat(value);
                 [<apply_simd_ $prefix>](input, |chunk| chunk + simd_value, |x| x + value)
+            }
+
+            #[wasm_bindgen]
+            pub fn [<$prefix _add_array>](a: Vec<$prefix>, b: Vec<$prefix>) -> Result<Vec<$prefix>, JsError> {
+                [<require_same_len_ $prefix>](&a, &b)?;
+                Ok([<apply_simd_ $prefix _binary>](a, b, |x, y| x + y, |x, y| x + y))
             }
 
             #[wasm_bindgen]
@@ -39,9 +80,21 @@ macro_rules! impl_simd_ops {
             }
 
             #[wasm_bindgen]
+            pub fn [<$prefix _sub_array>](a: Vec<$prefix>, b: Vec<$prefix>) -> Result<Vec<$prefix>, JsError> {
+                [<require_same_len_ $prefix>](&a, &b)?;
+                Ok([<apply_simd_ $prefix _binary>](a, b, |x, y| x - y, |x, y| x - y))
+            }
+
+            #[wasm_bindgen]
             pub fn [<$prefix _mul>](input: Vec<$prefix>, value: $prefix) -> Vec<$prefix> {
                 let simd_value = <$simd_type>::splat(value);
                 [<apply_simd_ $prefix>](input, |chunk| chunk * simd_value, |x| x * value)
+            }
+
+            #[wasm_bindgen]
+            pub fn [<$prefix _mul_array>](a: Vec<$prefix>, b: Vec<$prefix>) -> Result<Vec<$prefix>, JsError> {
+                [<require_same_len_ $prefix>](&a, &b)?;
+                Ok([<apply_simd_ $prefix _binary>](a, b, |x, y| x * y, |x, y| x * y))
             }
 
             #[wasm_bindgen]
@@ -51,9 +104,21 @@ macro_rules! impl_simd_ops {
             }
 
             #[wasm_bindgen]
+            pub fn [<$prefix _div_array>](a: Vec<$prefix>, b: Vec<$prefix>) -> Result<Vec<$prefix>, JsError> {
+                [<require_same_len_ $prefix>](&a, &b)?;
+                Ok([<apply_simd_ $prefix _binary>](a, b, |x, y| x / y, |x, y| x / y))
+            }
+
+            #[wasm_bindgen]
             pub fn [<$prefix _mod>](input: Vec<$prefix>, value: $prefix) -> Vec<$prefix> {
                 let simd_value = <$simd_type>::splat(value);
                 [<apply_simd_ $prefix>](input, |chunk| chunk % simd_value, |x| x % value)
+            }
+
+            #[wasm_bindgen]
+            pub fn [<$prefix _mod_array>](a: Vec<$prefix>, b: Vec<$prefix>) -> Result<Vec<$prefix>, JsError> {
+                [<require_same_len_ $prefix>](&a, &b)?;
+                Ok([<apply_simd_ $prefix _binary>](a, b, |x, y| x % y, |x, y| x % y))
             }
         }
     };
