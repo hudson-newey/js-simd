@@ -4,6 +4,11 @@ Fast, tree shakeable SIMD in JavaScript + WASM
 
 ## Usage
 
+```sh
+$ npm install @hudson-newey/js-simd
+>
+```
+
 ```ts
 import { addSimd, subSimd } from "@hudson-newey/js-simd";
 
@@ -18,11 +23,6 @@ subSimd(Float64Array.from([10, 20]), Float64Array.from([1, 2]));
 ```
 
 ## Usage (Low-level API's)
-
-```sh
-$ npm install @hudson-newey/js-simd
->
-```
 
 ```ts
 // main.ts
