@@ -1,5 +1,36 @@
+/** Constructors of every typed array supported by the SIMD back end. */
+export type TypedArrayConstructor =
+    | typeof Uint8Array
+    | typeof Uint16Array
+    | typeof Uint32Array
+    | typeof Int8Array
+    | typeof Int16Array
+    | typeof Int32Array
+    | typeof Float32Array
+    | typeof Float64Array;
+
 /**
- * Runtime dispatch helpers shared by the high-level generic SIMD operations.
+ * Any input accepted by the high-level SIMD operations: a supported typed
+ * array, or a plain array-like/iterable of numbers (e.g. `number[]`,
+ * generators, `Set<number>`).
+ *
+ * Non-typed-array inputs are coerced to `Float64Array` by default, or to the
+ * constructor supplied via `options.type`.
+ */
+export type NumericInput = SimdTypedArray | ArrayLike<number> | Iterable<number>;
+
+/** Options accepted by the high-level SIMD operations. */
+export interface SimdOptions {
+    /**
+     * Typed-array constructor used to coerce inputs that are not already typed
+     * arrays. Defaults to `Float64Array` (lossless for JavaScript numbers).
+     * Ignored when the input is already a typed array.
+     */
+    type?: TypedArrayConstructor;
+}
+
+/**
+ * Runtime dispatch helpers shared by the high-level SIMD operations.
  *
  * @module
  */
@@ -53,7 +84,7 @@ export type SimdOpTable = Map<Function, SimdImpls>;
  * Resolves the `[scalar, binary]` implementations matching the runtime type of `input`.
  *
  * @param table - Implementation table for one operation.
- * @param op - Operation name, used in error messages (without the `Simd` suffix).
+ * @param op - Operation name, used in error messages.
  * @param input - The array whose type selects the implementation.
  * @throws {TypeError} If `input` is not a supported typed array.
  */
@@ -65,7 +96,7 @@ export function resolveImpls(
     const impls = table.get(input.constructor as Function);
     if (impls === undefined) {
         throw new TypeError(
-            `\`${op}Simd\` received an unsupported array type: ${input.constructor.name}`,
+            `\`${op}\` received an unsupported array type: ${input.constructor.name}`,
         );
     }
     return impls;
@@ -74,7 +105,7 @@ export function resolveImpls(
 /**
  * Asserts that a second array operand has the same type as `input`.
  *
- * @param op - Operation name, used in error messages (without the `Simd` suffix).
+ * @param op - Operation name, used in error messages.
  * @throws {TypeError} If the two arrays have different constructors.
  */
 export function assertSameArrayType(
@@ -84,8 +115,27 @@ export function assertSameArrayType(
 ): void {
     if (value.constructor !== input.constructor) {
         throw new TypeError(
-            `\`${op}Simd\` requires both arrays to have the same type, ` +
+            `\`${op}\` requires both arrays to have the same type, ` +
             `got ${input.constructor.name} and ${value.constructor.name}`,
+        );
+    }
+}
+
+/**
+ * Asserts that a second array operand has the same length as `input`.
+ *
+ * @param op - Operation name, used in error messages.
+ * @throws {RangeError} If the two arrays have different lengths.
+ */
+export function assertSameLength(
+    op: string,
+    input: SimdTypedArray,
+    value: SimdTypedArray,
+): void {
+    if (value.length !== input.length) {
+        throw new RangeError(
+            `\`${op}\` requires both arrays to have the same length, ` +
+            `got ${input.length} and ${value.length}`,
         );
     }
 }

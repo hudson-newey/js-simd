@@ -22,15 +22,18 @@ import {
     u8_add,
     u8_add_array,
 } from "../build/js_simd.js";
+import { coerce, coerceOperand } from "./coerce.js";
 import {
-    assertSameArrayType,
+    assertSameLength,
     resolveImpls,
+    type NumericInput,
     type SimdImpls,
     type SimdOpTable,
+    type SimdOptions,
     type SimdTypedArray,
 } from "./dispatch.js";
 
-/** `Uint8Array | Uint16Array | Uint32Array | Int8Array | Int16Array | Int32Array | Float32Array | Float64Array` → add implementations. */
+/** Input type → add implementations. */
 const impls: SimdOpTable = new Map<Function, SimdImpls>([
     [Uint8Array, [u8_add, u8_add_array]],
     [Uint16Array, [u16_add, u16_add_array]],
@@ -45,34 +48,63 @@ const impls: SimdOpTable = new Map<Function, SimdImpls>([
 /**
  * Adds `value` to every element of `input`, or adds two arrays element-wise.
  *
- * The input array is **not** mutated; a new typed array of the same type is returned.
+ * Plain arrays, array-likes, and iterables are accepted for either operand and
+ * coerced to a typed array first (`Float64Array` by default, or the type given
+ * via `options.type`). The input array is **not** mutated; a new typed array is
+ * returned.
  *
  * @example
  * ```ts
  * // Scalar broadcast — dispatched to `u32_add`
- * addSimd(Uint32Array.from([1, 2, 3, 4]), 42);
+ * add(Uint32Array.from([1, 2, 3, 4]), 42);
  * // Uint32Array [43, 44, 45, 46]
  *
- * // Element-wise — dispatched to `i32_add_array`
- * addSimd(Int32Array.from([1, 2, 3]), Int32Array.from([10, 20, 30]));
+ * // Plain arrays — coerced to `Float64Array`, dispatched to `f64_add_array`
+ * add([1, 2, 3], [10, 20, 30]);
+ * // Float64Array [11, 22, 33]
+ *
+ * // Element-wise, same types — dispatched to `i32_add_array`
+ * add(Int32Array.from([1, 2, 3]), Int32Array.from([10, 20, 30]));
  * // Int32Array [11, 22, 33]
  * ```
  *
- * @param input - Array to add to.
- * @param value - Scalar added to every element, or an array of the same type
- * added element-wise (it must have the same length as `input`).
- * @returns A new typed array of the same type as `input`.
- * @throws {TypeError} If `input` is not a supported typed array, or `value` is
- * an array of a different type.
- * @throws If `value` is an array with a different length than `input`.
+ * @param input - Array to add to. A supported typed array (returned type
+ * matches), or an array-like/iterable of numbers (coerced via `options.type`,
+ * defaulting to `Float64Array`).
+ * @param value - Scalar added to every element, or an array of numbers added
+ * element-wise (coerced to `input`'s type; it must have the same length as
+ * `input`).
+ * @param options - Coercion options. `type` only applies when an operand is
+ * not already a typed array.
+ * @returns A new typed array with the same type as `input` (after coercion).
+ * @throws {TypeError} If `input` is not a supported typed array and cannot be
+ * coerced to one, or `value` is a typed array of a different type.
+ * @throws {RangeError} If `value` is an array with a different length than
+ * `input`.
  */
-export function addSimd<T extends SimdTypedArray>(input: T, value: number | T): T {
-    const [scalar, binary] = resolveImpls(impls, "add", input);
+export function add<T extends SimdTypedArray>(
+    input: T,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): T;
+export function add(
+    input: NumericInput,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): SimdTypedArray;
+export function add(
+    input: NumericInput,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): SimdTypedArray {
+    const arr = coerce(input, options?.type);
+    const [scalar, binary] = resolveImpls(impls, "add", arr);
 
     if (typeof value === "number") {
-        return scalar(input, value) as T;
+        return scalar(arr, value);
     }
 
-    assertSameArrayType("add", input, value);
-    return binary(input, value) as T;
+    const operand = coerceOperand("add", arr, value);
+    assertSameLength("add", arr, operand);
+    return binary(arr, operand);
 }

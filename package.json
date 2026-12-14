@@ -1,6 +1,6 @@
 {
   "name": "@hudson-newey/js-simd",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "types": "build/",
   "main": "./build/index.js",
   "author": "hudson-newey",

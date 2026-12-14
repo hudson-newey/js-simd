@@ -22,15 +22,18 @@ import {
     u8_mod,
     u8_mod_array,
 } from "../build/js_simd.js";
+import { coerce, coerceOperand } from "./coerce.js";
 import {
-    assertSameArrayType,
+    assertSameLength,
     resolveImpls,
+    type NumericInput,
     type SimdImpls,
     type SimdOpTable,
+    type SimdOptions,
     type SimdTypedArray,
 } from "./dispatch.js";
 
-/** `Uint8Array | Uint16Array | Uint32Array | Int8Array | Int16Array | Int32Array | Float32Array | Float64Array` → remainder implementations. */
+/** Input type → remainder implementations. */
 const impls: SimdOpTable = new Map<Function, SimdImpls>([
     [Uint8Array, [u8_mod, u8_mod_array]],
     [Uint16Array, [u16_mod, u16_mod_array]],
@@ -46,36 +49,61 @@ const impls: SimdOpTable = new Map<Function, SimdImpls>([
  * Takes the remainder of every element of `input` divided by `value`, or of
  * two arrays element-wise.
  *
- * The input array is **not** mutated; a new typed array of the same type is returned.
- * For `Float32Array`/`Float64Array` this is the IEEE 754 remainder.
+ * Plain arrays, array-likes, and iterables are accepted for either operand and
+ * coerced to a typed array first (`Float64Array` by default, or the type given
+ * via `options.type`). The input array is **not** mutated; a new typed array is
+ * returned. For `Float32Array`/`Float64Array` this is the IEEE 754 remainder.
  *
  * @example
  * ```ts
  * // Scalar broadcast — dispatched to `i32_mod`
- * modSimd(Int32Array.from([10, 20, 30]), 7);
+ * mod(Int32Array.from([10, 20, 30]), 7);
  * // Int32Array [3, 6, 2]
  *
  * // Element-wise — dispatched to `u8_mod_array`
- * modSimd(Uint8Array.from([10, 20, 30]), Uint8Array.from([3, 6, 7]));
+ * mod(Uint8Array.from([10, 20, 30]), Uint8Array.from([3, 6, 7]));
  * // Uint8Array [1, 2, 2]
  * ```
  *
- * @param input - Array whose elements are divided.
- * @param value - Scalar divisor for every element, or an array of the same type
- * dividing element-wise (it must have the same length as `input`).
- * @returns A new typed array of the same type as `input`.
- * @throws {TypeError} If `input` is not a supported typed array, or `value` is
- * an array of a different type.
- * @throws If `value` is an array with a different length than `input`.
- * @throws {Error} Taking the remainder of integer arrays by zero traps in WebAssembly.
+ * @param input - Array whose elements are divided. A supported typed array
+ * (returned type matches), or an array-like/iterable of numbers (coerced via
+ * `options.type`, defaulting to `Float64Array`).
+ * @param value - Scalar divisor for every element, or an array of numbers
+ * dividing element-wise (coerced to `input`'s type; it must have the same
+ * length as `input`).
+ * @param options - Coercion options. `type` only applies when an operand is
+ * not already a typed array.
+ * @returns A new typed array with the same type as `input` (after coercion).
+ * @throws {TypeError} If `input` is not a supported typed array and cannot be
+ * coerced to one, or `value` is a typed array of a different type.
+ * @throws {RangeError} If `value` is an array with a different length than
+ * `input`.
+ * @throws {Error} Taking the remainder of integer arrays by zero traps in
+ * WebAssembly.
  */
-export function modSimd<T extends SimdTypedArray>(input: T, value: number | T): T {
-    const [scalar, binary] = resolveImpls(impls, "mod", input);
+export function mod<T extends SimdTypedArray>(
+    input: T,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): T;
+export function mod(
+    input: NumericInput,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): SimdTypedArray;
+export function mod(
+    input: NumericInput,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): SimdTypedArray {
+    const arr = coerce(input, options?.type);
+    const [scalar, binary] = resolveImpls(impls, "mod", arr);
 
     if (typeof value === "number") {
-        return scalar(input, value) as T;
+        return scalar(arr, value);
     }
 
-    assertSameArrayType("mod", input, value);
-    return binary(input, value) as T;
+    const operand = coerceOperand("mod", arr, value);
+    assertSameLength("mod", arr, operand);
+    return binary(arr, operand);
 }

@@ -22,15 +22,18 @@ import {
     u8_mul,
     u8_mul_array,
 } from "../build/js_simd.js";
+import { coerce, coerceOperand } from "./coerce.js";
 import {
-    assertSameArrayType,
+    assertSameLength,
     resolveImpls,
+    type NumericInput,
     type SimdImpls,
     type SimdOpTable,
+    type SimdOptions,
     type SimdTypedArray,
 } from "./dispatch.js";
 
-/** `Uint8Array | Uint16Array | Uint32Array | Int8Array | Int16Array | Int32Array | Float32Array | Float64Array` → multiply implementations. */
+/** Input type → multiply implementations. */
 const impls: SimdOpTable = new Map<Function, SimdImpls>([
     [Uint8Array, [u8_mul, u8_mul_array]],
     [Uint16Array, [u16_mul, u16_mul_array]],
@@ -43,36 +46,62 @@ const impls: SimdOpTable = new Map<Function, SimdImpls>([
 ]);
 
 /**
- * Multiplies every element of `input` by `value`, or multiplies two arrays element-wise.
+ * Multiplies every element of `input` by `value`, or multiplies two arrays
+ * element-wise.
  *
- * The input array is **not** mutated; a new typed array of the same type is returned.
+ * Plain arrays, array-likes, and iterables are accepted for either operand and
+ * coerced to a typed array first (`Float64Array` by default, or the type given
+ * via `options.type`). The input array is **not** mutated; a new typed array is
+ * returned.
  *
  * @example
  * ```ts
  * // Scalar broadcast — dispatched to `f32_mul`
- * mulSimd(Float32Array.from([1, 2, 3]), 2);
+ * mul(Float32Array.from([1, 2, 3]), 2);
  * // Float32Array [2, 4, 6]
  *
  * // Element-wise — dispatched to `u32_mul_array`
- * mulSimd(Uint32Array.from([1, 2, 3]), Uint32Array.from([4, 5, 6]));
+ * mul(Uint32Array.from([1, 2, 3]), Uint32Array.from([4, 5, 6]));
  * // Uint32Array [4, 10, 18]
  * ```
  *
- * @param input - Array to multiply.
- * @param value - Scalar every element is multiplied by, or an array of the same
- * type multiplied element-wise (it must have the same length as `input`).
- * @returns A new typed array of the same type as `input`.
- * @throws {TypeError} If `input` is not a supported typed array, or `value` is
- * an array of a different type.
- * @throws If `value` is an array with a different length than `input`.
+ * @param input - Array to multiply. A supported typed array (returned type
+ * matches), or an array-like/iterable of numbers (coerced via `options.type`,
+ * defaulting to `Float64Array`).
+ * @param value - Scalar every element is multiplied by, or an array of numbers
+ * multiplied element-wise (coerced to `input`'s type; it must have the same
+ * length as `input`).
+ * @param options - Coercion options. `type` only applies when an operand is
+ * not already a typed array.
+ * @returns A new typed array with the same type as `input` (after coercion).
+ * @throws {TypeError} If `input` is not a supported typed array and cannot be
+ * coerced to one, or `value` is a typed array of a different type.
+ * @throws {RangeError} If `value` is an array with a different length than
+ * `input`.
  */
-export function mulSimd<T extends SimdTypedArray>(input: T, value: number | T): T {
-    const [scalar, binary] = resolveImpls(impls, "mul", input);
+export function mul<T extends SimdTypedArray>(
+    input: T,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): T;
+export function mul(
+    input: NumericInput,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): SimdTypedArray;
+export function mul(
+    input: NumericInput,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): SimdTypedArray {
+    const arr = coerce(input, options?.type);
+    const [scalar, binary] = resolveImpls(impls, "mul", arr);
 
     if (typeof value === "number") {
-        return scalar(input, value) as T;
+        return scalar(arr, value);
     }
 
-    assertSameArrayType("mul", input, value);
-    return binary(input, value) as T;
+    const operand = coerceOperand("mul", arr, value);
+    assertSameLength("mul", arr, operand);
+    return binary(arr, operand);
 }

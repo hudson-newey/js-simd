@@ -22,15 +22,18 @@ import {
     u8_sub,
     u8_sub_array,
 } from "../build/js_simd.js";
+import { coerce, coerceOperand } from "./coerce.js";
 import {
-    assertSameArrayType,
+    assertSameLength,
     resolveImpls,
+    type NumericInput,
     type SimdImpls,
     type SimdOpTable,
+    type SimdOptions,
     type SimdTypedArray,
 } from "./dispatch.js";
 
-/** `Uint8Array | Uint16Array | Uint32Array | Int8Array | Int16Array | Int32Array | Float32Array | Float64Array` → subtract implementations. */
+/** Input type → subtract implementations. */
 const impls: SimdOpTable = new Map<Function, SimdImpls>([
     [Uint8Array, [u8_sub, u8_sub_array]],
     [Uint16Array, [u16_sub, u16_sub_array]],
@@ -43,36 +46,62 @@ const impls: SimdOpTable = new Map<Function, SimdImpls>([
 ]);
 
 /**
- * Subtracts `value` from every element of `input`, or subtracts two arrays element-wise.
+ * Subtracts `value` from every element of `input`, or subtracts two arrays
+ * element-wise.
  *
- * The input array is **not** mutated; a new typed array of the same type is returned.
+ * Plain arrays, array-likes, and iterables are accepted for either operand and
+ * coerced to a typed array first (`Float64Array` by default, or the type given
+ * via `options.type`). The input array is **not** mutated; a new typed array is
+ * returned.
  *
  * @example
  * ```ts
  * // Scalar broadcast — dispatched to `i32_sub`
- * subSimd(Int32Array.from([1, 2, 3, 4]), 42);
+ * sub(Int32Array.from([1, 2, 3, 4]), 42);
  * // Int32Array [-41, -40, -39, -38]
  *
  * // Element-wise — dispatched to `u8_sub_array`
- * subSimd(Uint8Array.from([10, 20, 30]), Uint8Array.from([1, 2, 3]));
+ * sub(Uint8Array.from([10, 20, 30]), Uint8Array.from([1, 2, 3]));
  * // Uint8Array [9, 18, 27]
  * ```
  *
- * @param input - Array to subtract from.
- * @param value - Scalar subtracted from every element, or an array of the same
- * type subtracted element-wise (it must have the same length as `input`).
- * @returns A new typed array of the same type as `input`.
- * @throws {TypeError} If `input` is not a supported typed array, or `value` is
- * an array of a different type.
- * @throws If `value` is an array with a different length than `input`.
+ * @param input - Array to subtract from. A supported typed array (returned
+ * type matches), or an array-like/iterable of numbers (coerced via
+ * `options.type`, defaulting to `Float64Array`).
+ * @param value - Scalar subtracted from every element, or an array of numbers
+ * subtracted element-wise (coerced to `input`'s type; it must have the same
+ * length as `input`).
+ * @param options - Coercion options. `type` only applies when an operand is
+ * not already a typed array.
+ * @returns A new typed array with the same type as `input` (after coercion).
+ * @throws {TypeError} If `input` is not a supported typed array and cannot be
+ * coerced to one, or `value` is a typed array of a different type.
+ * @throws {RangeError} If `value` is an array with a different length than
+ * `input`.
  */
-export function subSimd<T extends SimdTypedArray>(input: T, value: number | T): T {
-    const [scalar, binary] = resolveImpls(impls, "sub", input);
+export function sub<T extends SimdTypedArray>(
+    input: T,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): T;
+export function sub(
+    input: NumericInput,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): SimdTypedArray;
+export function sub(
+    input: NumericInput,
+    value: number | NumericInput,
+    options?: SimdOptions,
+): SimdTypedArray {
+    const arr = coerce(input, options?.type);
+    const [scalar, binary] = resolveImpls(impls, "sub", arr);
 
     if (typeof value === "number") {
-        return scalar(input, value) as T;
+        return scalar(arr, value);
     }
 
-    assertSameArrayType("sub", input, value);
-    return binary(input, value) as T;
+    const operand = coerceOperand("sub", arr, value);
+    assertSameLength("sub", arr, operand);
+    return binary(arr, operand);
 }

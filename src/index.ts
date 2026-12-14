@@ -1,9 +1,13 @@
 /**
- * WASM SIMD — scalar arithmetic over JavaScript typed arrays.
+ * WASM SIMD — scalar arithmetic over JavaScript arrays.
  *
- * Each function applies a `value` to every element of the input array using
- * Rust's portable SIMD (128-bit vectors) compiled to WebAssembly.
- * The input array is **not** mutated; a new typed array of the same type is returned.
+ * Each high-level function applies a `value` to every element of the input
+ * using Rust's portable SIMD (128-bit vectors) compiled to WebAssembly. The
+ * input is **not** mutated; a new typed array is returned.
+ *
+ * Plain arrays, array-likes, and iterables are accepted anywhere a typed array
+ * is. Non-typed-array inputs are coerced to `Float64Array` (lossless for
+ * JavaScript numbers), or to the constructor supplied via `options.type`.
  *
  * **SIMD lane widths (128-bit registers):**
  * | Type group | JS Array      | SIMD lanes |
@@ -12,6 +16,18 @@
  * | `u16`/`i16`| `(U)Int16Array` | 8         |
  * | `u32`/`i32`/`f32` | `(U)Int32Array`, `Float32Array` | 4 |
  * | `f64`      | `Float64Array`  | 2         |
+ *
+ * @example
+ * ```ts
+ * import { add, sub } from "@hudson-newey/js-simd";
+ *
+ * add([1, 2, 3, 4], 42);          // Float64Array [43, 44, 45, 46]
+ * add([1, 2, 3, 4], [10, 20, 30, 40]); // Float64Array [11, 22, 33, 44]
+ * sub([10, 20], [1, 2]);          // Float64Array [9, 18]
+ *
+ * // Typed arrays keep their type and skip coercion entirely
+ * add(Int32Array.from([1, 2, 3, 4]), 42); // Int32Array [43, 44, 45, 46]
+ * ```
  *
  * @module
  */
@@ -124,13 +140,25 @@ export { f64_mod } from "../build/js_simd.js";
 
 /**
  * Type-dispatching operations that infer the low-level implementation from the
- * array types passed in.
+ * arrays passed in, accepting plain arrays, array-likes, and iterables.
  */
+export { add } from "./add.js";
+export { div } from "./div.js";
+export { mod } from "./mod.js";
+export { mul } from "./mul.js";
+export { sub } from "./sub.js";
+
+// ── Shared types and utilities ───────────────────────────────────────────────
+
+export { DEFAULT_TYPE, coerce, isTypedArray } from "./coerce.js";
 export {
-    addSimd,
-    divSimd,
-    modSimd,
-    mulSimd,
-    subSimd,
+    assertSameArrayType,
+    assertSameLength,
+    resolveImpls,
+    type NumericInput,
+    type ScalarImpl,
+    type BinaryImpl,
+    type SimdOptions,
     type SimdTypedArray,
-} from "./simd.js";
+    type TypedArrayConstructor,
+} from "./dispatch.js";
